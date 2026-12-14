@@ -1,0 +1,14 @@
+# Reports and baselines produced by tools/webshell_hunt.sh
+webshell_report_*.txt
+webshell_baseline_*.sha256
+
+# Scan output
+*.sarif
+out.json
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+~$*.xlsx

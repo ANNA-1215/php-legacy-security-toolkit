@@ -1,0 +1,149 @@
+rules:
+  # ---- Rule 1: taint analysis (source -> sink); review this one first ----
+  - id: php-sqli-taint
+    mode: taint
+    languages: [php]
+    severity: ERROR
+    message: >-
+      User input reaches a SQL execution function without being cast or
+      parameterized: possible SQL injection. Use PDO/mysqli prepared
+      statements; use a whitelist for table names, column names and ORDER BY.
+    metadata:
+      cwe: "CWE-89"
+      owasp: "A03:2021 Injection"
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $_SERVER['HTTP_...']
+      - pattern: $_SERVER['QUERY_STRING']
+      - pattern: $_SERVER['REQUEST_URI']
+      - pattern: $_SERVER['PHP_SELF']
+      - pattern: file_get_contents('php://input')
+    pattern-sanitizers:
+      # Only numeric casts count as sanitizers. addslashes / real_escape_string
+      # do not: they can be bypassed in unquoted contexts, GBK wide-byte
+      # charsets and ORDER BY clauses.
+      - pattern: intval(...)
+      - pattern: (int) $X
+      - pattern: (float) $X
+      - pattern: absint(...)
+      - pattern: floatval(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: mysql_query($Q, ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: mysqli_query($C, $Q, ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: mysqli_multi_query($C, $Q)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: pg_query($C, $Q)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $DB->query($Q, ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $DB->exec($Q)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $DB->prepare($Q, ...)   # concatenating before prepare() is still unsafe
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $DB->multi_query($Q)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $DB->real_query($Q)
+          - focus-metavariable: $Q
+      # Custom DB wrapper methods common in legacy projects: rename to match yours
+      - patterns:
+          - pattern: $DB->getAll($Q, ...)
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $DB->getRow($Q, ...)
+          - focus-metavariable: $Q
+
+  # ---- Rule 2: string concatenation into SQL (no taint needed; catches wrappers / cross-file flows) ----
+  - id: php-sqli-string-concat
+    languages: [php]
+    severity: WARNING
+    message: >-
+      SQL is built by string concatenation or interpolation. Confirm where the
+      variable comes from and switch to parameter binding.
+    metadata:
+      cwe: "CWE-89"
+    pattern-either:
+      - pattern: mysql_query(<... "..." . $X ...>)
+      - pattern: mysqli_query($C, <... "..." . $X ...>)
+      - pattern: $DB->query(<... "..." . $X ...>)
+      - pattern: $DB->exec(<... "..." . $X ...>)
+      - pattern: $DB->prepare(<... "..." . $X ...>)
+      - pattern: mysql_query("...$X...")
+      - pattern: mysqli_query($C, "...$X...")
+      - pattern: $DB->query("...$X...")
+      - pattern: $DB->exec("...$X...")
+
+  # ---- Rule 3: sprintf / implode used to assemble SQL ----
+  - id: php-sqli-sprintf-implode
+    languages: [php]
+    severity: WARNING
+    message: >-
+      sprintf/implode used to assemble SQL. %s does not escape anything; for
+      IN (...) lists generate one placeholder per element.
+    metadata:
+      cwe: "CWE-89"
+    patterns:
+      - pattern-either:
+          - pattern: sprintf($SQL, ...)
+          - pattern: $SQL . implode(...)
+          - pattern: implode(...) . $SQL
+      - metavariable-regex:
+          metavariable: $SQL
+          regex: (?i).*\b(select|insert|update|delete)\b.*
+
+  # ---- Rule 4: escaping in unquoted positions / LIMIT and ORDER BY concatenation ----
+  - id: php-sqli-escape-unquoted
+    languages: [php]
+    severity: WARNING
+    message: >-
+      A value is concatenated into an unquoted SQL position (after =, LIKE,
+      ORDER BY, LIMIT or IN (). Escaping does not protect these (for example
+      WHERE id = 1 OR 1=1). Cast numbers with (int), use a whitelist for
+      ORDER BY, and use prepared statements for everything else.
+    metadata:
+      cwe: "CWE-89"
+    patterns:
+      - pattern-either:
+          - pattern: $S . mysqli_real_escape_string(...)
+          - pattern: $S . addslashes(...)
+          - pattern: $S . $X
+      - metavariable-regex:
+          metavariable: $S
+          regex: (?is).*(=|\blike|\border\s+by|\blimit|\bin\s*\()\s*["']?\s*$
+
+  # ---- Rule 5: removed mysql_* extension (use to scope the audit) ----
+  - id: php-legacy-mysql-extension
+    languages: [php]
+    severity: INFO
+    message: >-
+      Uses the mysql_* extension that was removed in PHP 7. Files like this
+      are usually the oldest code and most likely to contain SQL injection:
+      audit them first and plan a migration to PDO.
+    pattern-either:
+      - pattern: mysql_query(...)
+      - pattern: mysql_connect(...)
+      - pattern: mysql_fetch_array(...)
+      - pattern: mysql_real_escape_string(...)
+
+  # ---- Rule 6: PDO configuration inventory ----
+  - id: php-pdo-emulate-prepares
+    languages: [php]
+    severity: INFO
+    message: >-
+      PDO emulates prepared statements by default, which can allow wide-byte
+      issues with charsets such as GBK. Set ATTR_EMULATE_PREPARES => false and
+      charset=utf8mb4 in the DSN. (Inventory only; not necessarily a vulnerability.)
+    pattern: new PDO($DSN, ...)
