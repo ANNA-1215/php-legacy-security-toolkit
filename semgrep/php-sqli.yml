@@ -16,11 +16,15 @@ rules:
       - pattern: $_POST
       - pattern: $_REQUEST
       - pattern: $_COOKIE
-      - pattern: $_SERVER['HTTP_...']
-      - pattern: $_SERVER['QUERY_STRING']
-      - pattern: $_SERVER['REQUEST_URI']
-      - pattern: $_SERVER['PHP_SELF']
+      # $_SERVER['HTTP_...'] does not match: Semgrep string wildcards only
+      # work for a whole string literal, so match the key and regex it.
+      - patterns:
+          - pattern: $_SERVER[$KEY]
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: '^["\x27](HTTP_|QUERY_STRING["\x27]$|REQUEST_URI["\x27]$|PHP_SELF["\x27]$)'
       - pattern: file_get_contents('php://input')
+      - pattern: file_get_contents("php://input")
     pattern-sanitizers:
       # Only numeric casts count as sanitizers. addslashes / real_escape_string
       # do not: they can be bypassed in unquoted contexts, GBK wide-byte

@@ -48,3 +48,25 @@ function t9($dsn, $u, $p) {
     // ruleid: php-pdo-emulate-prepares
     $pdo = new PDO($dsn, $u, $p);
 }
+
+function t10($db) {
+    // ruleid: php-sqli-taint, php-sqli-string-concat
+    $db->query("SELECT * FROM log WHERE ua='".$_SERVER['HTTP_USER_AGENT']."'");
+}
+
+function t11($db) {
+    $body = file_get_contents("php://input");
+    // ruleid: php-sqli-taint, php-sqli-string-concat
+    $db->query("SELECT * FROM events WHERE payload='$body'");
+}
+
+function t12($db) {
+    // ruleid: php-sqli-taint, php-sqli-string-concat
+    $db->query("SELECT * FROM pages WHERE path='".$_SERVER['REQUEST_URI']."'");
+}
+
+function t13($db) {
+    // ok: php-sqli-taint
+    // ruleid: php-sqli-string-concat
+    $db->query("SELECT * FROM visits WHERE ip='".$_SERVER['REMOTE_ADDR']."'");
+}
