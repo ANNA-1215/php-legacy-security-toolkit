@@ -1,5 +1,7 @@
 # PHP Legacy Security Toolkit
 
+[![CI](https://github.com/ANNA-1215/php-legacy-security-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/ANNA-1215/php-legacy-security-toolkit/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A small, practical toolkit for security-reviewing long-running legacy PHP projects:
 
 | Path | What it is |
@@ -34,6 +36,13 @@ the entry point, and only then clean up. Rotate all credentials.
 pip install semgrep
 semgrep --config semgrep/php-sqli.yml /path/to/your/code --metrics=off
 semgrep --test semgrep/          # verify the rules themselves
+```
+
+No clone needed — run the rules straight from GitHub:
+
+```bash
+semgrep --config https://raw.githubusercontent.com/ANNA-1215/php-legacy-security-toolkit/main/semgrep/php-sqli.yml \
+        /path/to/your/code --metrics=off
 ```
 
 What the rules do:
